@@ -49,13 +49,13 @@ try{
     }));
     await delay(450);
     for(let i=0;i<N;i++){
-      assert.equal(await controls[i].locator('.c3 strong').innerText(),'Белый');
-      assert.equal(await controls[i].locator('.c3 .hex').innerText(),'#FFFFFF');
+      assert.deepEqual(await controls[i].locator('.pad').allTextContents(),['А','Б','С','Д','']);
+      assert.equal(await controls[i].locator('.c4').getAttribute('aria-label'),'Чёрный');
       assert.equal(await screens[i].locator('.surface').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb('+rgb[(offset+i)%5]+')');
     }
   };
   for(let j=0;j<5;j++)await sweep(j);
-  console.log(N*5,"independent color changes and white labels OK");
+  console.log(N*5,"independent color changes, only four letters and a blank black button OK");
   await Promise.all([...screens,...controls].map(p=>p.reload({waitUntil:"domcontentloaded",timeout:60000})));
   await Promise.all(screens.map(ready));await Promise.all(controls.map(paired));
   for(let i=0;i<N;i++)assert(await getKey(screens[i])===keys[i],"reload changed key");

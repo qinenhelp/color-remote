@@ -40,8 +40,6 @@ i{height:8px;width:8px;background:#9496a1;border-radius:50%;box-shadow:0 0 0 4px
 .c3 .waves{opacity:.62;color:#535e72}
 .c3 .tick{background:#14161c;color:#fff}
 .c4 .waves{color:#9699a9;right:-120px;top:-208px;transform:scale(1.4)}
-strong{font-size:1.44rem;line-height:1.2;font-weight:800;letter-spacing:-.035em}
-.hex{font:500 .91rem/1.45 ui-monospace,Consolas,monospace;letter-spacing:.04em;opacity:.86}
 .pad[aria-pressed=true]{outline:2px solid #fff;outline-offset:3px}
 .tick{display:grid;place-items:center;position:absolute;top:18px;right:18px;background:#fff;color:#111;border-radius:50%;width:32px;height:32px;box-shadow:0 2px 7px #0002}
 .screenSetup{display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(18px,4vh,40px) 0 0}
@@ -91,15 +89,13 @@ nav{border-radius:16px;padding:4px}nav button{height:44px;gap:7px;font-size:.96r
 [role=status]{font-size:.85rem;gap:8px}
 .pads{gap:13px;grid-template-rows:repeat(2,clamp(126px,23svh,200px)) clamp(96px,16svh,142px)}
 .pad{border-radius:21px;padding:18px;gap:4px}
-strong{font-size:1.24rem}
-.hex{font-size:.83rem}
 .waves{transform:scale(.8);right:-158px;top:-186px}
 .c4 .waves{transform:scale(1)}
 .tick{width:29px;height:29px;top:14px;right:14px}
 article{padding:18px 20px 22px}
 }
 @media(max-width:374px){
-.pair{padding:0 7px;font-size:.8rem}.pair svg{display:none}[role=status]{font-size:.8rem}.pad{padding:15px}code{font-size:.97rem}strong{font-size:1.09rem}
+.pair{padding:0 7px;font-size:.8rem}.pair svg{display:none}[role=status]{font-size:.8rem}.pad{padding:15px}code{font-size:.97rem}
 }
 @media(max-height:670px){
 .top{height:56px}main{margin-top:14px}.connection{margin:10px 0}nav button{height:37px}
@@ -108,7 +104,7 @@ article{padding:18px 20px 22px}
 @media(max-height:500px) and (orientation:landscape){
 .top{height:48px}main{max-width:800px;margin-top:10px}.connection{margin:6px 0}
 .pads{grid-template-columns:repeat(5,1fr);grid-template-rows:clamp(112px,43svh,176px)}
-.c4{grid-column:auto}.pad{padding:10px;border-radius:14px}strong{font-size:1rem}.hex{font-size:.77rem}
+.c4{grid-column:auto}.pad{padding:10px;border-radius:14px}
 }
 
 .qr{overflow:hidden}
@@ -117,16 +113,8 @@ article{padding:18px 20px 22px}
 @supports (container-type:size){
 .pad:not(.c4){container-type:size;padding-block:0;gap:0}
 .padLetter{font-size:clamp(32px,min(34cqh,42cqw),68px)}
-.padLetter ~ strong{font-size:clamp(13px,10.7cqh,1.4rem);line-height:1.15}
-.padLetter ~ .hex{font-size:clamp(10px,7.4cqh,.91rem);line-height:1.2;margin:1.4cqh 0 6.5cqh}
 @container (max-height:125px) or (max-width:115px){
   .pad:not(.c4) > .tick{width:22px;height:22px;right:8px;top:8px}
   .padLetter{font-size:29cqh}
-  .padLetter ~ .hex{margin:1px 0 4cqh}
 }
-}
-@supports not (container-type:size){
-  .pad:not(.c4){padding-block:7px;gap:1px}
-  .padLetter ~ strong{font-size:14px}
-  .padLetter ~ .hex{font-size:10px}
 }

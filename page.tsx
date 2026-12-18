@@ -8,6 +8,7 @@ import {Link, type Mode,type State, newKey,read,save,pair,ownsSession,request} f
 type Panel="join"|"install"|"help"|"renew"|"leave"|null;
 type Install = Event & {prompt:()=>Promise<void>};
 const pretty=(key:string)=>key.match(/.{1,4}/g)?.join(" ")??"";
+const padLetters=["А","Б","С","Д",""];
 const clean=(key:string)=>key.split("#join=").pop()!.toUpperCase().replace(/[АВЕКМНОРСТУХ]/g,c=>"ABEKMHOPCTYX"["АВЕКМНОРСТУХ".indexOf(c)]).replace(/[\s-]/g,"").replace(/O/g,"0").replace(/[IL]/g,"1");
 const statusText={backup:"Экран готов · резерв",offline:"Восстанавливаем связь…",waiting:"Ожидание экрана",online:"Экран подключён",missing:"Комната не найдена",connecting:"Подключение…"};
 
@@ -167,13 +168,12 @@ export default function Home(){
           <button className="pair" onClick={()=>setPanel(key?"leave":"join")}>{key?<Unlink/>:<Link2/>}{key?"Отключить":"Подключить"}</button>
         </div>
         <section aria-label="Цвет экрана" className="pads">
-          {palette.map(([label,hex],n)=><button className={"pad c"+n} key={hex} aria-pressed={color===n && !!key} onClick={()=>choose(n)}>
+          {palette.map(([label,hex],n)=><button className={"pad c"+n} key={hex} aria-label={padLetters[n] ? padLetters[n]+" — "+label : label} aria-pressed={color===n && !!key} onClick={()=>choose(n)}>
             <svg className="waves" width="350" height="350" aria-hidden="true" viewBox="0 0 350 350">
               {Array.from({length:17},(_,i)=><circle key={i} cx="175" cy="175" r={27+i*9} stroke="currentColor" opacity={.29-i*.016} fill="none"/>)}
             </svg>
             {color===n && key && <span className="tick"><Check size={19} strokeWidth={3}/></span>}
-            {n<4 && <span className="padLetter">{"АБСД"[n]}</span>}
-            <strong>{label}</strong><span className="hex">{hex}</span>
+            {padLetters[n] && <span className="padLetter">{padLetters[n]}</span>}
           </button>)}
         </section>
       </> : <section className="screenSetup">
