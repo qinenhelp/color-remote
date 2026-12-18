@@ -1,0 +1,26 @@
+{
+  "name": "color-remote",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "db:local": "wrangler d1 execute DB --local --file schema.sql",
+    "start": "wrangler dev --local --ip 127.0.0.1 --port 8789",
+    "test": "node test.mjs firefox"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
+    "lucide-react": "1.31.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "qrcode.react": "4.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0",
+    "wrangler": "4.92.0",
+    "jsqr": "1.4.0",
+    "playwright": "1.66.1",
+    "pngjs": "7.0.0"
+  }
+}
