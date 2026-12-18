@@ -28,7 +28,7 @@ try{
   await b.locator("form button").tap();
   await b.getByText("Экран подключён").waitFor();
   console.log("manual entry OK");
-  const colors=["255, 0, 0","0, 255, 0","0, 0, 255","255, 255, 0","0, 0, 0"];
+  const colors=["255, 0, 0","0, 255, 0","0, 0, 255","255, 255, 255","0, 0, 0"];
   for(const i of [0,1,2,3,4,1]){
     await b.locator(".c"+i).tap();
     await a.waitForFunction(c=>getComputedStyle(document.querySelector(".surface")).backgroundColor==="rgb("+c+")",colors[i],{timeout:6500});

@@ -1,6 +1,6 @@
 export const palette = [
   ["Красный", "#FF0000"], ["Зелёный", "#00FF00"],
-  ["Синий", "#0000FF"], ["Жёлтый", "#FFFF00"], ["Чёрный", "#000000"]
+  ["Синий", "#0000FF"], ["Белый", "#FFFFFF"], ["Чёрный", "#000000"]
 ] as const;
 export const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const validCode = (key: unknown): key is string => typeof key === "string" && /^[0-9A-HJKMNP-TV-Z]{16}$/.test(key);

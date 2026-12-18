@@ -3,7 +3,7 @@ import {useEffect,useState,useRef} from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Check, CircleHelp, Copy, Download, Link2, Maximize, Monitor, RefreshCw, Smartphone, Unlink, X, LockKeyhole, Share, PlusSquare } from "lucide-react";
 import {palette, validCode, validColor} from "./colors";
-import {Link, type Mode,type State, newKey,read,save,pair} from "./link";
+import {Link, type Mode,type State, newKey,read,save,pair,ownsSession,request} from "./link";
 
 type Panel="join"|"install"|"help"|"renew"|"leave"|null;
 type Install = Event & {prompt:()=>Promise<void>};
@@ -30,7 +30,7 @@ export default function Home(){
   const dialog=useRef<HTMLDialogElement>(null);
   const key=keys[mode];
   const display=mode==="display";
-  const url=origin+"/?v=2#join="+keys.display;
+  const url=origin+"/?v=3#join="+keys.display;
   const attempt=useRef(0);
 
   function close(){attempt.current++;setBusy(false);setPanel(null);setError("");setCode("")}
@@ -50,31 +50,31 @@ export default function Home(){
     }catch(e){
       if(attempt.current!==id)return;
       setBusy(false);
-      setError(e instanceof Error && e.message==="missing"?"Код не найден. Сверьте все 16 символов с открытым экраном.":"Экран не ответил. Откройте на компьютере qinenhelp.github.io в режиме «Экран» и повторите подключение.");
+      setError(e instanceof Error && e.message==="inactive"?"Этот экран не в сети. Проверьте код в открытой вкладке «Экран».":e instanceof Error && e.message==="missing"?"Код не найден. Сверьте все 16 символов с открытым экраном.":"Экран не ответил. Откройте на компьютере qinenhelp.github.io в режиме «Экран» и повторите подключение.");
     }
   }
   useEffect(()=>{
     setOrigin(location.origin);
-    const stored=read("cr.display");
-    const d=validCode(stored)?stored:newKey();
-    save("cr.display",d);
-    const c=read("cr.controller");
-    setKeys({display:d,controller:validCode(c)?c:""});
+    let active=true;
     function navigate(){
       const input=location.hash.slice(6);
       if(location.hash.startsWith("#join=")){
-        history.replaceState(null,"","/?mode=controller");
+        history.replaceState(null,"","/?mode=controller&v=3");
+        save("cr.controller","");setKeys(o=>({...o,controller:""}));
         setMode("controller");setPanel("join");setCode(input);join(input);
       } else setMode(new URLSearchParams(location.search).get("mode")==="display"?"display":"controller");
     }
-    function otherTab(e:StorageEvent) {
-      if(e.key==="cr.display" && validCode(e.newValue)) {
-        const d=e.newValue;
-        setKeys(o=>({...o,display:d}));
-      }
-    }
-    window.addEventListener("storage",otherTab);
-    navigate();
+    const restore=(e:PageTransitionEvent)=>{if(e.persisted)location.reload()};
+    window.addEventListener("pageshow",restore);
+    ownsSession().then(restoreKeys=>{
+      if(!active)return;
+      const stored=restoreKeys?read("cr.display"):null;
+      const display=validCode(stored)?stored:newKey();
+      save("cr.display",display);
+      const controller=restoreKeys?read("cr.controller"):null;
+      setKeys({display,controller:validCode(controller)?controller:""});
+      navigate();
+    });
     const ready=(e:Event)=>{e.preventDefault();setInstall(e as Install)};
     const done=()=>{setInstalled(true);setPanel(null)};
     setInstalled(matchMedia("(display-mode: standalone)").matches);
@@ -83,7 +83,7 @@ export default function Home(){
     window.addEventListener("popstate",navigate);
     if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
     return ()=>{
-      window.removeEventListener("storage",otherTab);
+      active=false;window.removeEventListener("pageshow",restore);
       window.removeEventListener("beforeinstallprompt",ready);
       window.removeEventListener("appinstalled",done);
       window.removeEventListener("popstate",navigate);
@@ -127,8 +127,17 @@ export default function Home(){
   }
   function switchMode(next:Mode){
     if(next===mode)return;
-    history.replaceState(null,"","/?mode="+next);
-    setMode(next);setColor(4);setCopied(false);
+    history.replaceState(null,"","/?mode="+next+"&v=3");
+    setMode(next);setColor(4);setCopied(false);setStatus("connecting");
+  }
+  function renew(){
+    const next=newKey();
+    link.current?.stop();
+    if(keys.display)void request(keys.display,"leave").catch(()=>{});
+    save("cr.display",next);
+    setStatus("connecting");setCopied(false);setColor(4);
+    setKeys(o=>({...o,display:next}));
+    close();
   }
   async function copy(){
     try{await navigator.clipboard.writeText(keys.display);setCopied(true);setTimeout(()=>setCopied(false),1700)}
@@ -168,7 +177,7 @@ export default function Home(){
         </section>
       </> : <section className="screenSetup">
         <h2>Подключите телефон</h2>
-        <p>Сканируйте QR-код камерой телефона<br/>или введите личный код экрана на пульте.</p>
+        <p>Сканируйте QR-код камерой телефона<br/>или введите код этой вкладки на пульте.</p>
         <div className="qr">{keys.display&&<QRCodeSVG value={url} size={184} level="M" marginSize={4}/>}</div>
         <div className="secret"><button onClick={copy} aria-label="Скопировать код"><code>{pretty(keys.display)}</code>{copied?<Check/>:<Copy/>}</button>
         <button aria-label="Сменить код" onClick={()=>setPanel("renew")}><RefreshCw/></button></div>
@@ -190,7 +199,7 @@ export default function Home(){
         </form>}
         {panel==="help"&&<>
           <ol><li>На компьютере откройте «Экран».</li><li>Телефоном отсканируйте QR-код или откройте «Пульт» и нажмите «Подключить», чтобы ввести код.</li><li>На компьютере нажмите «На весь экран». Выберите цвет на телефоне.</li></ol>
-          <p className="note"><LockKeyhole size={18}/>У каждого браузера свой код экрана. Держите его в секрете. Чтобы отключить все пульты, смените код на экране. Если основной сервер недоступен, используется зашифрованный резервный канал EMQX.</p>
+          <p className="note"><LockKeyhole size={18}/>Каждая вкладка экрана получает свой код. При обновлении вкладки он сохраняется. Держите его в секрете. Чтобы отключить все пульты, смените код на экране. Если основной сервер недоступен, используется зашифрованный резервный канал EMQX.</p>
         </>}
         {panel==="install"&&<>
           <h3>iPhone · Safari</h3><p>Нажмите «Поделиться» <Share size={17}/> и выберите «На экран “Домой”» <PlusSquare size={17}/>.</p>
@@ -198,7 +207,7 @@ export default function Home(){
           <p className="note">После установки откройте пульт с главного экрана и при необходимости введите код комнаты.</p>
         </>}
         {panel==="leave"&&<><p>Чтобы снова управлять этим экраном, понадобится код комнаты.</p><button className="primary" onClick={()=>{save("cr.controller","");setKeys(o=>({...o,controller:""}));close()}}>Отключить</button></>}
-        {panel==="renew"&&<><p>Старый код больше не будет управлять этим экраном. Подключите телефон заново.</p><button className="primary" onClick={()=>{const d=newKey();save("cr.display",d);setKeys(o=>({...o,display:d}));close()}}>Сменить код</button></>}
+        {panel==="renew"&&<><p>Старый код больше не будет управлять этим экраном. Подключите телефон заново.</p><button className="primary" onClick={renew}>Сменить код</button></>}
       </article>
     </dialog>
   </>

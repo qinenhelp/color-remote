@@ -1,5 +1,5 @@
 // Only public, immutable UI assets may be cached. Never cache private HTML, room requests or login redirects.
-const cacheName="color-ui-1";
+const cacheName="color-ui-3";
 self.addEventListener("install",()=>self.skipWaiting());
 self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",e=>{

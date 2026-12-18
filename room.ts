@@ -6,12 +6,12 @@ const pagesOrigin = "https://qinenhelp.github.io";
 const cors = {"access-control-allow-origin":pagesOrigin,"cache-control":"no-store"};
 // Bounded, best-effort throttling per Worker isolate. Store only digests of addresses.
 const budgets = new Map<string,{left:number;at:number}>();
-function allow(id:string, cost:number, now:number) {
+function allow(id:string, capacity:number, perSecond:number, now:number) {
   const previous=budgets.get(id);
-  const left=previous?Math.min(120,previous.left+Math.max(0,now-previous.at)*.012):120;
-  if (left<cost)return false;
+  const left=previous?Math.min(capacity,previous.left+Math.max(0,now-previous.at)*perSecond/1000):capacity;
+  if (left<1)return false;
   if(budgets.size>=4096)budgets.delete(budgets.keys().next().value!);
-  budgets.set(id,{left:left-cost,at:now});
+  budgets.set(id,{left:left-1,at:now});
   return true;
 }
 export function OPTIONS(req:Request) {
@@ -40,13 +40,24 @@ export async function POST(req: Request) {
   const now = Date.now();
   const {action, color, command, sdp, ticket} = body;
   const client=req.headers.get("cf-connecting-ip");
-  if(client && !allow(await digest("client:"+client),action==="create"?20:action==="offer"?5:1,now))
-    return respond({error:"rate-limit"},429);
+  if(client) {
+    // Tabs on one Wi-Fi share a public IP. A simultaneous reload or WebRTC
+    // negotiation must not consume the budget for colors and presence.
+    const ip=await digest("client:"+client);
+    const permitted=action==="create"?allow("create:"+ip,32,2,now)
+      :action==="offer"||action==="answer"?allow("rtc:"+ip,64,6,now)
+      :allow("sync:"+ip,180,48,now);
+    if(!permitted)return respond({error:"rate-limit"},429);
+  }
   const read = () => db.prepare("SELECT * FROM rooms WHERE id=?").bind(id).first<Room>();
   let row: Room|null;
   if (action==="create") {
-    await db.prepare("INSERT OR IGNORE INTO rooms(id) VALUES(?)").bind(id).run();
+    await db.prepare("INSERT OR IGNORE INTO rooms(id,seen) VALUES(?,?)").bind(id,now).run();
     row = await read();
+  } else if (action==="leave") {
+    // End this room's presence immediately on key rotation.
+    await db.prepare("UPDATE rooms SET seen=0,offer='',answer='',offer_time=0 WHERE id=?").bind(id).run();
+    return respond({ok:true});
   } else if (action==="set") {
     if (!validColor(color) || typeof command!=="string" || !/^[a-f0-9]{24}$/.test(command)) return bad();
     row = await db.prepare("UPDATE rooms SET color=?,revision=revision+1,command=? WHERE id=? RETURNING *")

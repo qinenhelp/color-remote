@@ -6,8 +6,40 @@ export type State = "waiting"|"offline"|"online"|"missing"|"connecting"|"backup"
 type Reply = Snapshot & {offerTime:number};
 export const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>alphabet[b%32]).join("");
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b=>b.toString(16).padStart(2,"0")).join("");
-export function save(k:string,v:string) { try {localStorage.setItem(k,v)} catch {} }
-export function read(k:string) { try {return localStorage.getItem(k)} catch {return null} }
+export function save(k:string,v:string) { try {sessionStorage.setItem(k,v)} catch {} }
+export function read(k:string) { try {return sessionStorage.getItem(k)} catch {return null} }
+
+// A duplicated tab may start with an exact copy of sessionStorage. Reserve
+// its random tab ID for the lifetime of this document, never a shared room.
+let identity:Promise<boolean>|undefined;
+export function ownsSession():Promise<boolean> {
+  if(identity)return identity;
+  const old=read("cr3.tab");
+  const fresh=()=>{
+    save("cr3.tab",token());
+    save("cr.display","");save("cr.controller","");
+    return false;
+  };
+  const prior=old && /^[a-f0-9]{24}$/.test(old);
+  const fallback=()=>{
+    const nav=performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming|undefined;
+    return prior && nav?.type==="reload"?true:fresh();
+  };
+  if(!navigator.locks)return identity=Promise.resolve(fallback());
+  identity=new Promise<boolean>(resolve=>{
+    function reserve(id:string,restore:boolean){
+      navigator.locks.request("cr3:"+id,{ifAvailable:true},lock=>{
+        if(!lock){reserve(token(),false);return}
+        save("cr3.tab",id);
+        if(!restore){save("cr.display","");save("cr.controller","")}
+        resolve(restore);
+        return new Promise<void>(release=>window.addEventListener("pagehide",()=>release(),{once:true}));
+      }).catch(()=>resolve(fallback()));
+    }
+    reserve(prior?old!:token(),!!prior);
+  });
+  return identity;
+}
 
 export async function request(key:string,action:string,extra:object={},signal?:AbortSignal):Promise<Reply> {
   const abort=new AbortController();
@@ -45,13 +77,22 @@ export function pair(key:string):Promise<{color:number}>{
     const deadline=window.setTimeout(()=>{
       if(finished)return;
       finished=true;probe?.close();
-      if(waiting)resolve(waiting);
+      if(waiting)reject(Error("inactive"));
       else reject(Error(missing?"missing":"network"));
     },9500);
     window.setTimeout(start,700);
     request(key,"get").then(r=>{
       if(finished)return;
-      if(!r.online){waiting=r;start();return}
+      if(!r.online){
+        waiting=r;start();
+        window.setTimeout(()=>{
+          if(finished)return;
+          request(key,"get").then(next=>{
+            if(!finished&&next.online){finished=true;clearTimeout(deadline);probe?.close();resolve(next)}
+          }).catch(()=>{});
+        },1400);
+        return;
+      }
       finished=true;clearTimeout(deadline);probe?.close();resolve(r);
     }).catch(e=>{missing=e.message==="missing";start()});
   });

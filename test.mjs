@@ -6,7 +6,7 @@ const url=process.env.TARGET||'http://127.0.0.1:8789'
 const mode=process.argv[2]||'firefox';
 const direct=mode==='chrome'
 const browsers=[]
-const colors=[[255,0,0],[0,255,0],[0,0,255],[255,255,0],[0,0,0]]
+const colors=[[255,0,0],[0,255,0],[0,0,255],[255,255,255],[0,0,0]]
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 try{
 const b=await chromium.launch({channel:'chrome'});browsers.push(b);
@@ -23,11 +23,11 @@ for(const p of [display,phone]){
  else await p.addInitScript(()=>{const P=RTCPeerConnection;window.RTCPeerConnection=class extends P{constructor(...args){super(...args);window.pc=this}}})
 }
 await display.goto(url+'/?mode=display')
-await display.getByText('Экран готов').waitFor()
+await display.getByText('Экран готов',{exact:true}).waitFor()
 const key=(await display.locator('code').innerText()).replaceAll(' ','')
 const data=PNG.sync.read(await display.locator('.qr').screenshot())
 const link=qr(new Uint8ClampedArray(data.data),data.width,data.height).data
-assert(link===url+'/?v=2#join='+key)
+assert(link===url+'/?v=3#join='+key)
 console.log('QR decoded OK')
 if(mode==='firefox'){
  await phone.goto(url)

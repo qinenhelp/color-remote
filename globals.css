@@ -33,10 +33,12 @@ i{height:8px;width:8px;background:#9496a1;border-radius:50%;box-shadow:0 0 0 4px
 .c0{background:linear-gradient(120deg,#ff4949,#ff3138 85%)}
 .c1{background:linear-gradient(120deg,#3de78c,#1fdb78);color:#062214}
 .c2{background:linear-gradient(120deg,#437aff,#2c59f9)}
-.c3{background:linear-gradient(120deg,#ffdf47,#ffd21e);color:#241d03}
+.c3{background:#fff;color:#111318}
 .c4{grid-column:1/-1;background:#000;border:1px solid #34353c;box-shadow:none}
 .waves{position:absolute;top:-178px;right:-151px;transform:scale(1.13);z-index:-1;pointer-events:none;color:#fff}
-.c1 .waves,.c3 .waves{opacity:.58;color:#172207}
+.c1 .waves{opacity:.58;color:#172207}
+.c3 .waves{opacity:.62;color:#535e72}
+.c3 .tick{background:#14161c;color:#fff}
 .c4 .waves{color:#9699a9;right:-120px;top:-208px;transform:scale(1.4)}
 strong{font-size:1.44rem;line-height:1.2;font-weight:800;letter-spacing:-.035em}
 .hex{font:500 .91rem/1.45 ui-monospace,Consolas,monospace;letter-spacing:.04em;opacity:.86}
