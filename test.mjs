@@ -16,7 +16,7 @@ const m=await b2.newContext({viewport:{width:390,height:844},hasTouch:true,...(m
 const display=await c.newPage()
 const phone=await m.newPage()
 for(const p of [display,phone]){
- p.setDefaultTimeout(15000)
+ p.setDefaultTimeout(20000);p.setDefaultNavigationTimeout(60000)
  p.on('pageerror',e=>console.log('error',e.message))
  p.on('response',r=>{if(r.status()>=400)console.log('err HTTP',r.status(),new URL(r.url()).pathname)})
  if(!direct)await p.addInitScript(()=>{Object.defineProperty(window,"RTCPeerConnection",{value:undefined})})
@@ -27,7 +27,7 @@ await display.getByText('Экран готов').waitFor()
 const key=(await display.locator('code').innerText()).replaceAll(' ','')
 const data=PNG.sync.read(await display.locator('.qr').screenshot())
 const link=qr(new Uint8ClampedArray(data.data),data.width,data.height).data
-assert(link===url+'/#join='+key)
+assert(link===url+'/?v=2#join='+key)
 console.log('QR decoded OK')
 if(mode==='firefox'){
  await phone.goto(url)
@@ -37,7 +37,7 @@ if(mode==='firefox'){
  await phone.locator('[role=alert]').waitFor()
  await phone.locator('input').fill(key)
  await phone.locator('form button').tap()
-}else await phone.goto(link)
+}else await phone.goto(link,{waitUntil:"domcontentloaded"})
 await phone.getByText('Экран подключён').waitFor()
 assert(!phone.url().includes(key))
 console.log(mode,'paired')

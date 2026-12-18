@@ -3,13 +3,13 @@ import {useEffect,useState,useRef} from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Check, CircleHelp, Copy, Download, Link2, Maximize, Monitor, RefreshCw, Smartphone, Unlink, X, LockKeyhole, Share, PlusSquare } from "lucide-react";
 import {palette, validCode, validColor} from "./colors";
-import {Link, type Mode,type State, newKey,read,save,request} from "./link";
+import {Link, type Mode,type State, newKey,read,save,pair} from "./link";
 
 type Panel="join"|"install"|"help"|"renew"|"leave"|null;
 type Install = Event & {prompt:()=>Promise<void>};
 const pretty=(key:string)=>key.match(/.{1,4}/g)?.join(" ")??"";
-const clean=(key:string)=>key.toUpperCase().replace(/[\s-]/g,"").replace(/O/g,"0").replace(/[IL]/g,"1");
-const statusText={offline:"Нет связи с сервером",waiting:"Ожидание экрана",online:"Экран подключён",missing:"Комната не найдена",connecting:"Подключение…"};
+const clean=(key:string)=>key.split("#join=").pop()!.toUpperCase().replace(/[АВЕКМНОРСТУХ]/g,c=>"ABEKMHOPCTYX"["АВЕКМНОРСТУХ".indexOf(c)]).replace(/[\s-]/g,"").replace(/O/g,"0").replace(/[IL]/g,"1");
+const statusText={backup:"Экран готов · резерв",offline:"Восстанавливаем связь…",waiting:"Ожидание экрана",online:"Экран подключён",missing:"Комната не найдена",connecting:"Подключение…"};
 
 export default function Home(){
   const [mode,setMode]=useState<Mode>("controller");
@@ -30,7 +30,7 @@ export default function Home(){
   const dialog=useRef<HTMLDialogElement>(null);
   const key=keys[mode];
   const display=mode==="display";
-  const url=origin+"/#join="+keys.display;
+  const url=origin+"/?v=2#join="+keys.display;
   const attempt=useRef(0);
 
   function close(){attempt.current++;setBusy(false);setPanel(null);setError("");setCode("")}
@@ -40,7 +40,7 @@ export default function Home(){
     const id=++attempt.current;
     setError("");setBusy(true);
     try{
-      const r=await request(k,"get");
+      const r=await pair(k);
       if(attempt.current!==id)return;
       save("cr.controller",k);
       save("cr.color."+k,String(r.color));
@@ -50,7 +50,7 @@ export default function Home(){
     }catch(e){
       if(attempt.current!==id)return;
       setBusy(false);
-      setError(e instanceof Error && e.message==="missing"?"Комната не найдена. Сверьте код с экраном.":"Нет связи. Проверьте интернет и повторите попытку.");
+      setError(e instanceof Error && e.message==="missing"?"Код не найден. Сверьте все 16 символов с открытым экраном.":"Экран не ответил. Откройте на компьютере qinenhelp.github.io в режиме «Экран» и повторите подключение.");
     }
   }
   useEffect(()=>{
@@ -172,7 +172,7 @@ export default function Home(){
         <div className="qr">{keys.display&&<QRCodeSVG value={url} size={184} level="M" marginSize={4}/>}</div>
         <div className="secret"><button onClick={copy} aria-label="Скопировать код"><code>{pretty(keys.display)}</code>{copied?<Check/>:<Copy/>}</button>
         <button aria-label="Сменить код" onClick={()=>setPanel("renew")}><RefreshCw/></button></div>
-        <span role="status" className={status}><i/>{status==="online"?"Экран готов":statusText[status]}</span>
+        <span role="status" className={status==="backup"?"online":status}><i/>{status==="online"?"Экран готов":statusText[status]}</span>
         <button className="primary" onClick={toggleFull}><Maximize size={19}/>На весь экран</button>
         <small>Для выхода нажмите Esc или коснитесь экрана</small>
       </section>}
@@ -184,13 +184,13 @@ export default function Home(){
         {panel==="join"&&<form onSubmit={e=>{e.preventDefault();join(code)}}>
           <p>Откройте «Экран» на компьютере. Сканируйте QR-код камерой телефона или введите код комнаты.</p>
           <label htmlFor="code">Код комнаты</label>
-          <input id="code" spellCheck="false" autoComplete="off" autoCapitalize="characters" placeholder="XXXX XXXX XXXX XXXX" value={pretty(code)} onChange={e=>setCode(clean(e.target.value).slice(0,16))}/>
+          <input id="code" spellCheck="false" autoComplete="off" autoCapitalize="characters" autoCorrect="off" lang="en" placeholder="XXXX XXXX XXXX XXXX" value={pretty(code)} onChange={e=>setCode(clean(e.target.value).slice(0,16))}/>
           {error&&<p role="alert">{error}</p>}
-          <button className="primary" disabled={busy}>{busy?"Подключение…":"Подключиться"}</button>
+          <button className="primary" disabled={busy}>{busy?"Проверяем соединение…":"Подключиться"}</button>
         </form>}
         {panel==="help"&&<>
           <ol><li>На компьютере откройте «Экран».</li><li>Телефоном отсканируйте QR-код или откройте «Пульт» и нажмите «Подключить», чтобы ввести код.</li><li>На компьютере нажмите «На весь экран». Выберите цвет на телефоне.</li></ol>
-          <p className="note"><LockKeyhole size={18}/>У каждого браузера свой код экрана. Держите его в секрете. Чтобы отключить все пульты, смените код на экране.</p>
+          <p className="note"><LockKeyhole size={18}/>У каждого браузера свой код экрана. Держите его в секрете. Чтобы отключить все пульты, смените код на экране. Если основной сервер недоступен, используется зашифрованный резервный канал EMQX.</p>
         </>}
         {panel==="install"&&<>
           <h3>iPhone · Safari</h3><p>Нажмите «Поделиться» <Share size={17}/> и выберите «На экран “Домой”» <PlusSquare size={17}/>.</p>

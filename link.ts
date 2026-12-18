@@ -1,7 +1,8 @@
+import {Relay} from "./relay";
 import {alphabet, validColor, type Snapshot} from "./colors";
 
 export type Mode = "display"|"controller";
-export type State = "waiting"|"offline"|"online"|"missing"|"connecting";
+export type State = "waiting"|"offline"|"online"|"missing"|"connecting"|"backup";
 type Reply = Snapshot & {offerTime:number};
 export const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b=>alphabet[b%32]).join("");
 const token = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b=>b.toString(16).padStart(2,"0")).join("");
@@ -24,6 +25,38 @@ export async function request(key:string,action:string,extra:object={},signal?:A
   } finally {clearTimeout(timer);signal?.removeEventListener("abort",stop)}
 }
 
+// Keep the successful probe alive while React switches from the pairing dialog to the remote.
+const probes=new Map<string,Relay>();
+export function pair(key:string):Promise<{color:number}>{
+  return new Promise((resolve,reject)=>{
+    let finished=false,missing=false,waiting:Reply|undefined,probe:Relay|undefined;
+    const start=()=>{
+      if(finished||probe)return;
+      probe=new Relay(key,false,()=>4,(up,color)=>{
+        if(!up||finished||color===undefined||!probe)return;
+        finished=true;clearTimeout(deadline);
+        const open=probe;
+        probes.get(key)?.close();
+        probes.set(key,open);
+        window.setTimeout(()=>{if(probes.get(key)===open){open.close();probes.delete(key)}},6000);
+        resolve({color});
+      });
+    };
+    const deadline=window.setTimeout(()=>{
+      if(finished)return;
+      finished=true;probe?.close();
+      if(waiting)resolve(waiting);
+      else reject(Error(missing?"missing":"network"));
+    },9500);
+    window.setTimeout(start,700);
+    request(key,"get").then(r=>{
+      if(finished)return;
+      if(!r.online){waiting=r;start();return}
+      finished=true;clearTimeout(deadline);probe?.close();resolve(r);
+    }).catch(e=>{missing=e.message==="missing";start()});
+  });
+}
+
 // The database orders durable changes. RTC is an optional fast path while a write is in flight.
 export class Link {
   private stopped=false;
@@ -41,7 +74,51 @@ export class Link {
   private offerTime=0;
   private retryRTC=0;
   private initialized=false;
+  private relay?:Relay;
+  private secondary=false;
+  private cloud:State="connecting";
+  private latest=4;
+  private update=(s:State)=>{
+    if(this.stopped)return;
+    this.cloud=s;
+    if(s==="online" && this.mode==="controller" && this.relay){
+      this.relay.close();this.relay=undefined;this.secondary=false;
+    }
+    if(this.mode==="controller" && s!=="online" && s!=="connecting")this.listen();
+    this.status(s==="online"?"online":this.secondary?(this.mode==="display"?"backup":"online"):s);
+  };
+  private reported=(ok:boolean,n?:number)=>{
+    if(this.stopped)return;
+    this.secondary=ok;
+    if(ok && n!==undefined && this.mode==="controller" && this.cloud!=="online" && !this.queued){
+      this.latest=n;this.paint(n);
+    }
+    if(ok && this.mode==="controller" && this.queued && this.cloud!=="online"){
+      this.relay?.select(this.queued.color);
+      this.queued=undefined;
+    }
+    this.update(this.cloud);
+  };
+  private listen(){
+    if(this.relay||this.stopped)return;
+    if(this.mode==="controller" && probes.has(this.key)){
+      this.relay=probes.get(this.key)!;
+      probes.delete(this.key);this.relay.state=this.reported;
+      this.secondary=true;this.status("online");return;
+    }
+    this.relay=new Relay(this.key,this.mode==="display",()=>this.latest,this.reported,(n)=>{
+      this.latest=n;this.preview=undefined;this.paint(n);
+      save("cr.pending."+this.key,String(n));
+      this.choose(n);
+    });
+  }
   constructor(private key:string,private mode:Mode,private paint:(color:number)=>void,private status:(state:State)=>void) {
+    this.latest=Number(read("cr.color."+key)??4);
+    if(mode==="display"){
+      const pending=read("cr.pending."+key);
+      if(pending && validColor(Number(pending)))this.queued={color:Number(pending),command:token()};
+      this.listen();
+    }else if(probes.has(key))this.listen();
     window.addEventListener("offline",this.offline);
     window.addEventListener("online",this.resume);
     window.addEventListener("pageshow",this.resume);
@@ -49,7 +126,7 @@ export class Link {
     this.tick();
   }
   private offline=()=>{
-    this.status("offline");
+    this.secondary=false;this.update("offline");
     this.poll?.abort();
     this.closePeer();
   };
@@ -62,7 +139,7 @@ export class Link {
   };
   private visible=()=>{if(document.visibilityState==="visible")this.resume()};
   stop() {
-    this.stopped=true;
+    this.stopped=true;this.relay?.close();
     clearTimeout(this.timer);
     this.poll?.abort();
     this.closePeer();
@@ -75,10 +152,13 @@ export class Link {
     if(this.stopped || r.revision<this.rev || !validColor(r.color))return;
     this.rev=r.revision;
     if(this.preview?.command===r.command || (this.preview && Date.now()>this.preview.until))this.preview=undefined;
-    if(!this.preview && !this.queued) this.paint(r.color);
-    this.status(this.mode==="display" || r.online?"online":"waiting");
+    if(!this.preview && !this.queued && !(this.secondary && this.mode==="controller" && !r.online)) {this.latest=r.color;this.paint(r.color)}
+    this.update(this.mode==="display" || r.online?"online":"waiting");
   }
   choose(color:number){
+    if(this.mode==="controller" && this.secondary && this.cloud!=="online"){
+      this.relay?.select(color);this.latest=color;return;
+    }
     this.queued={color,command:token()};
     if(this.channel?.readyState==="open") {
       try { this.channel.send(JSON.stringify(this.queued)) } catch {}
@@ -86,16 +166,20 @@ export class Link {
     this.flush();
   }
   private async flush(){
-    if(this.writing || this.stopped || !navigator.onLine)return;
+    if(this.writing || this.stopped || (this.mode==="display" && !this.initialized))return;
     this.writing=true;
     try {
       while(this.queued && !this.stopped){
         const item=this.queued;
         const r=await request(this.key,"set",item);
-        if(this.queued===item)this.queued=undefined;
+        if(this.queued===item){
+          this.queued=undefined;
+          if(this.mode==="display")save("cr.pending."+this.key,"");
+          if(this.mode==="controller" && !r.online && this.secondary)this.relay?.select(item.color);
+        }
         this.accept(r);
       }
-    } catch {if(!this.stopped)this.status("offline")}
+    } catch {if(!this.stopped){this.update("offline");if(this.secondary && this.mode==="controller" && this.queued){this.relay?.select(this.queued.color);this.queued=undefined}}}
     finally {this.writing=false}
   }
   private async tick(){
@@ -106,7 +190,7 @@ export class Link {
     const display=this.mode==="display";
     let wait=display?0:2000;
     try {
-      if(!navigator.onLine)throw Error("offline");
+
       if(display && !this.initialized){
         const created=await request(this.key,"create",{},controller.signal);
         if(this.stopped)return;
@@ -134,7 +218,7 @@ export class Link {
       if(this.stopped)return;
       if(controller.signal.aborted && navigator.onLine)wait=0;
       else {
-        this.status(err instanceof Error && err.message==="missing"?"missing":"offline");
+        this.update(err instanceof Error && err.message==="missing"?"missing":"offline");
         wait=Math.min(6000,350*2**Math.min(5,this.failures++));
       }
     } finally {
@@ -165,7 +249,7 @@ export class Link {
           try {
             const msg=JSON.parse(e.data);
             if(validColor(msg.color) && /^[a-f0-9]{24}$/.test(msg.command)){
-              this.preview={command:msg.command,until:Date.now()+2200};
+              this.latest=msg.color;this.preview={command:msg.command,until:Date.now()+2200};
               this.paint(msg.color);
             }
           } catch {}
