@@ -172,6 +172,7 @@ export default function Home(){
               {Array.from({length:17},(_,i)=><circle key={i} cx="175" cy="175" r={27+i*9} stroke="currentColor" opacity={.29-i*.016} fill="none"/>)}
             </svg>
             {color===n && key && <span className="tick"><Check size={19} strokeWidth={3}/></span>}
+            {n<4 && <span className="padLetter">{"АБСД"[n]}</span>}
             <strong>{label}</strong><span className="hex">{hex}</span>
           </button>)}
         </section>

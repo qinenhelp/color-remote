@@ -112,3 +112,21 @@ article{padding:18px 20px 22px}
 }
 
 .qr{overflow:hidden}
+
+.padLetter{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(28px,6vh,48px);font-weight:800;line-height:1}
+@supports (container-type:size){
+.pad:not(.c4){container-type:size;padding-block:0;gap:0}
+.padLetter{font-size:clamp(32px,min(34cqh,42cqw),68px)}
+.padLetter ~ strong{font-size:clamp(13px,10.7cqh,1.4rem);line-height:1.15}
+.padLetter ~ .hex{font-size:clamp(10px,7.4cqh,.91rem);line-height:1.2;margin:1.4cqh 0 6.5cqh}
+@container (max-height:125px) or (max-width:115px){
+  .pad:not(.c4) > .tick{width:22px;height:22px;right:8px;top:8px}
+  .padLetter{font-size:29cqh}
+  .padLetter ~ .hex{margin:1px 0 4cqh}
+}
+}
+@supports not (container-type:size){
+  .pad:not(.c4){padding-block:7px;gap:1px}
+  .padLetter ~ strong{font-size:14px}
+  .padLetter ~ .hex{font-size:10px}
+}
